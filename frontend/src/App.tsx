@@ -5,6 +5,7 @@ import {
   Routes,
   useNavigate,
 } from "react-router-dom";
+import { CalendarPage } from "./pages/CalendarPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { OnboardingPage } from "./pages/OnboardingPage";
@@ -89,6 +90,20 @@ function AppRoutes() {
           )
         }
         path="/dashboard"
+      />
+      <Route
+        element={
+          isAuth ? (
+            hasPreferences ? (
+              <CalendarPage />
+            ) : (
+              <Navigate replace to="/onboarding" />
+            )
+          ) : (
+            <Navigate replace to="/login" />
+          )
+        }
+        path="/calenderview"
       />
       <Route
         element={

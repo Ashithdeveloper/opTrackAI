@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { RefreshCw, Rocket, Globe, MapPin, Building2, Clock, Sparkles, Check, Bot } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { RefreshCw, Rocket, Globe, MapPin, Building2, Clock, Sparkles, Check, Bot, Calendar as LucideCalendar } from "lucide-react";
 import { Badge } from "../components/ui/Badge";
 import { Card } from "../components/ui/Card";
 import { SkillChip } from "../components/ui/SkillChip";
@@ -9,6 +10,8 @@ import type { OpportunityType } from "../types/auth";
 import { fetchRecommendations, fetchAllOpportunities } from "../services/recommendationService";
 import type { IOpportunity } from "../types/opportunity";
 import { ChatBot } from "../components/ChatBot";
+import { CalendarView } from "./CalendarView";
+
 
 type Opportunity = {
   id: string;
@@ -23,9 +26,12 @@ type Opportunity = {
   match: number;
   matchPercentage?: number;
   matchReason?: string;
+  company?: string;
+  source?: string;
+  rawDeadline: string;
 };
 
-const staticOpportunities: Opportunity[] = [
+const staticOpportunities: any = [
   {
     id: "hack-ai-sprint",
     title: "AI Builder Sprint 2026",
@@ -88,6 +94,7 @@ export function DashboardPage({
   const user = useAuthStore((state) => state.user);
   const preferences = useAuthStore((state) => state.preferences);
   const token = useAuthStore((state) => state.token);
+  const navigate = useNavigate();
 
   const [backendOpportunities, setBackendOpportunities] = useState<IOpportunity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -108,24 +115,25 @@ export function DashboardPage({
   }, []);
 
   // View mode
-  const [viewMode, setViewMode] = useState<'recommended' | 'all'>('recommended');
+  const [viewMode, setViewMode] = useState<'recommended' | 'all' | 'calendar'>('recommended');
 
-  // Pagination state
-  const [currentPage, setCurrentPage] = useState(1);
+  // Pagination state (deprecated)
   const [hasMore, setHasMore] = useState(false);
 
   // Filter state
   const [typeFilters, setTypeFilters] = useState<OpportunityType[]>([]);
   const [modeFilters, setModeFilters] = useState<string[]>([]);
+  const [locationFilter, setLocationFilter] = useState("");
+  const [rewardFilter, setRewardFilter] = useState("");
 
   const toggleTypeFilter = (type: OpportunityType) => {
-    setTypeFilters(prev => 
+    setTypeFilters(prev =>
       prev.includes(type) ? prev.filter(t => t !== type) : [...prev, type]
     );
   };
 
   const toggleModeFilter = (mode: string) => {
-    setModeFilters(prev => 
+    setModeFilters(prev =>
       prev.includes(mode) ? prev.filter(m => m !== mode) : [...prev, mode]
     );
   };
@@ -133,14 +141,16 @@ export function DashboardPage({
   const clearFilters = () => {
     setTypeFilters([]);
     setModeFilters([]);
+    setLocationFilter("");
+    setRewardFilter("");
   };
 
   useEffect(() => {
     async function loadRecommendations() {
       if (!user?.id || !token) return;
-      
+
       const isForcedRefresh = refreshTrigger !== lastRefreshTrigger.current;
-      
+
       // If a refresh was triggered manually or via 4-hour cycle, blast the cache
       if (isForcedRefresh) {
         cachedRecommended.current = null;
@@ -156,7 +166,7 @@ export function DashboardPage({
             setHasMore(cachedRecommended.current.hasMore);
             return;
           }
-          
+
           setIsLoading(true);
           const response = await fetchRecommendations(user.id, token);
           cachedRecommended.current = { opps: response.opportunities, hasMore: response.hasMore || false };
@@ -164,15 +174,15 @@ export function DashboardPage({
           setHasMore(response.hasMore || false);
         } else {
           // Serve paginated explore data from cache if available
-          if (cachedExplore.current[currentPage]) {
-            setBackendOpportunities(cachedExplore.current[currentPage].opps);
-            setHasMore(cachedExplore.current[currentPage].hasMore);
+          if (cachedExplore.current[1]) {
+            setBackendOpportunities(cachedExplore.current[1].opps);
+            setHasMore(cachedExplore.current[1].hasMore);
             return;
           }
-          
+
           setIsLoading(true);
-          const response = await fetchAllOpportunities(token, currentPage, 10);
-          cachedExplore.current[currentPage] = { opps: response.opportunities, hasMore: response.hasMore || false };
+          const response = await fetchAllOpportunities(token);
+          cachedExplore.current[1] = { opps: response.opportunities, hasMore: response.hasMore || false };
           setBackendOpportunities(response.opportunities);
           setHasMore(response.hasMore || false);
         }
@@ -186,12 +196,13 @@ export function DashboardPage({
     }
 
     loadRecommendations();
-  }, [user?.id, token, viewMode, currentPage, refreshTrigger]);
+  }, [user?.id, token, viewMode, refreshTrigger]);
 
-  // Reset page when switching mode or filters
+  // Reset effects when switching mode or filters
   useEffect(() => {
-    setCurrentPage(1);
-  }, [viewMode, typeFilters, modeFilters]);
+    // Scroll to top
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [viewMode, typeFilters, modeFilters, locationFilter, rewardFilter]);
 
   const opportunities: Opportunity[] = useMemo(() => {
     if (backendOpportunities.length === 0) {
@@ -202,7 +213,7 @@ export function DashboardPage({
     return backendOpportunities.map((opp) => {
       const isRemote = opp.location.toLowerCase().includes("remote");
       const isHybrid = opp.location.toLowerCase().includes("hybrid");
-      
+
       return {
         id: opp._id,
         title: opp.title,
@@ -219,6 +230,9 @@ export function DashboardPage({
         match: opp.skillMatch ?? 0, // AI-powered skill match score
         matchPercentage: opp.matchPercentage,
         matchReason: opp.matchReason,
+        company: opp.company,
+        source: opp.source,
+        rawDeadline: opp.deadline.toString(),
       };
     });
   }, [backendOpportunities]);
@@ -248,7 +262,12 @@ export function DashboardPage({
       .filter((opportunity) => {
         const matchesType = typeFilters.length === 0 || typeFilters.includes(opportunity.type);
         const matchesMode = modeFilters.length === 0 || modeFilters.includes(opportunity.mode);
-        return matchesType && matchesMode;
+        const matchesLocation = !locationFilter ||
+          opportunity.location.toLowerCase().includes(locationFilter.toLowerCase());
+        const matchesReward = !rewardFilter ||
+          opportunity.reward.toLowerCase().includes(rewardFilter.toLowerCase());
+
+        return matchesType && matchesMode && matchesLocation && matchesReward;
       })
       .map((opportunity) => {
         const typeMatch =
@@ -256,7 +275,7 @@ export function DashboardPage({
           preferredOpportunityTypes.includes(opportunity.type);
         const locationMatch =
           opportunity.location.toLowerCase() ===
-            preferences.location.toLowerCase() ||
+          preferences.location.toLowerCase() ||
           preferredModes.includes(
             opportunity.mode as "Remote" | "Onsite" | "Hybrid",
           );
@@ -282,17 +301,17 @@ export function DashboardPage({
         if (aiFirst !== aiSecond) return aiSecond - aiFirst;
         return second.match - first.match;
       });
-  }, [preferences, opportunities, preferredOpportunityTypes, preferredModes, typeFilters, modeFilters]);
+  }, [preferences, opportunities, preferredOpportunityTypes, preferredModes, typeFilters, modeFilters, locationFilter, rewardFilter]);
 
-  let preferredSkills = Array.isArray(preferences?.skills) 
-    ? preferences.skills 
+  let preferredSkills = Array.isArray(preferences?.skills)
+    ? preferences.skills
     : [];
-  
+
   // Flatten if it contains comma separated strings
   if (preferredSkills.some(skill => skill.includes(','))) {
     preferredSkills = preferredSkills.flatMap(skill => skill.split(',').map(s => s.trim()).filter(Boolean));
   }
-  
+
   if (preferredSkills.length === 0) {
     preferredSkills = ["React", "TypeScript"];
   }
@@ -372,6 +391,14 @@ export function DashboardPage({
 
               <div className="flex flex-wrap gap-3">
                 <button
+                  className="h-12 rounded-2xl border border-white/18 bg-white/10 px-5 text-sm font-bold text-white transition hover:bg-white/18 flex items-center gap-2"
+                  onClick={() => navigate("/calenderview")}
+                  type="button"
+                >
+                  <LucideCalendar className="h-4 w-4" />
+                  View Calendar
+                </button>
+                <button
                   className="h-12 rounded-2xl border border-white/18 bg-white/10 px-5 text-sm font-bold text-white transition hover:bg-white/18"
                   onClick={onEditPreferences}
                   type="button"
@@ -395,13 +422,13 @@ export function DashboardPage({
                     className="border-cyan-300/30 bg-cyan-300/12 text-cyan-100"
                     tone="slate"
                   >
-                    {highMatchCount} high-match picks
+                    High-match picks
                   </Badge>
                   <Badge
                     className="border-emerald-300/30 bg-emerald-300/12 text-emerald-100"
                     tone="slate"
                   >
-                    {remoteFriendlyCount} flexible options
+                    Flexible options
                   </Badge>
                 </div>
                 <p className="mt-5 text-xs font-black uppercase tracking-[0.16em] text-slate-300">
@@ -434,7 +461,7 @@ export function DashboardPage({
                 </p>
                 <div className="mt-4 space-y-4">
                   <InfoLine
-                    label="Target"
+                    label="Role"
                     value={preferences?.target ?? "Not set"}
                   />
                   <InfoLine
@@ -445,10 +472,7 @@ export function DashboardPage({
                     label="Location"
                     value={preferences?.location || "Not set"}
                   />
-                  <InfoLine
-                    label="JWT status"
-                    value={token ? "Connected" : "Waiting for backend"}
-                  />
+
                 </div>
               </div>
 
@@ -515,8 +539,8 @@ export function DashboardPage({
                       Filters
                     </h2>
                   </div>
-                  {(typeFilters.length > 0 || modeFilters.length > 0) && (
-                    <button 
+                  {(typeFilters.length > 0 || modeFilters.length > 0 || locationFilter || rewardFilter) && (
+                    <button
                       onClick={clearFilters}
                       className="text-[10px] font-black uppercase tracking-wider text-cyan-600 hover:text-cyan-700"
                     >
@@ -524,7 +548,7 @@ export function DashboardPage({
                     </button>
                   )}
                 </div>
-                
+
                 <div className="space-y-6">
                   <div>
                     <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Opportunity Type</p>
@@ -533,11 +557,10 @@ export function DashboardPage({
                         <button
                           key={type}
                           onClick={() => toggleTypeFilter(type)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                            typeFilters.includes(type)
-                              ? "bg-cyan-600 text-white shadow-md shadow-cyan-200"
-                              : "bg-slate-50 text-slate-600 hover:bg-slate-100"
-                          }`}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${typeFilters.includes(type)
+                            ? "bg-cyan-600 text-white shadow-md shadow-cyan-200"
+                            : "bg-slate-50 text-slate-600 hover:bg-slate-100"
+                            }`}
                         >
                           {type.charAt(0).toUpperCase() + type.slice(1)}
                         </button>
@@ -552,16 +575,36 @@ export function DashboardPage({
                         <button
                           key={mode}
                           onClick={() => toggleModeFilter(mode)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                            modeFilters.includes(mode)
-                              ? "bg-slate-900 text-white shadow-md shadow-slate-200"
-                              : "bg-slate-50 text-slate-600 hover:bg-slate-100"
-                          }`}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${modeFilters.includes(mode)
+                            ? "bg-slate-900 text-white shadow-md shadow-slate-200"
+                            : "bg-slate-50 text-slate-600 hover:bg-slate-100"
+                            }`}
                         >
                           {mode}
                         </button>
                       ))}
                     </div>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Location</p>
+                    <input
+                      type="text"
+                      value={locationFilter}
+                      onChange={(e) => setLocationFilter(e.target.value)}
+                      placeholder="e.g. Remote, Delhi..."
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-500 bg-slate-50/50"
+                    />
+                  </div>
+
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">Reward / Keywords</p>
+                    <input
+                      type="text"
+                      value={rewardFilter}
+                      onChange={(e) => setRewardFilter(e.target.value)}
+                      placeholder="e.g. Cash, Stipend..."
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-500 bg-slate-50/50"
+                    />
                   </div>
                 </div>
               </Card>
@@ -592,13 +635,13 @@ export function DashboardPage({
                     Opportunity pulse
                   </p>
                   <h2 className="mt-2 text-2xl font-black tracking-[-0.03em] text-slate-950">
-                    {viewMode === 'recommended' 
+                    {/* {viewMode === 'recommended'
                       ? `You have ${highMatchCount} roles above 90% match`
                       : `Exploring ${recommended.length} Global Opportunities`
-                    }
+                    } */}
                   </h2>
                 </div>
-                
+
                 <div className="flex items-center gap-3">
                   <button
                     onClick={() => setRefreshTrigger(prev => prev + 1)}
@@ -611,24 +654,31 @@ export function DashboardPage({
                   <div className="flex p-1.5 bg-slate-100 rounded-[20px] shadow-inner">
                     <button
                       onClick={() => setViewMode('recommended')}
-                    className={`flex items-center justify-center px-4 py-2.5 rounded-[16px] text-xs font-black transition-all ${
-                      viewMode === 'recommended'
+                      className={`flex items-center justify-center px-4 py-2.5 rounded-[16px] text-xs font-black transition-all ${viewMode === 'recommended'
                         ? "bg-white text-slate-900 shadow-sm"
                         : "text-slate-500 hover:text-slate-700"
-                    }`}
-                  >
-                    <Rocket className="h-4 w-4 mr-1.5 text-black" /> For You
-                  </button>
-                  <button
-                    onClick={() => setViewMode('all')}
-                    className={`flex items-center justify-center px-4 py-2.5 rounded-[16px] text-xs font-black transition-all ${
-                      viewMode === 'all'
+                        }`}
+                    >
+                      <Rocket className="h-4 w-4 mr-1.5 text-black" /> For You
+                    </button>
+                    <button
+                      onClick={() => setViewMode('all')}
+                      className={`flex items-center justify-center px-4 py-2.5 rounded-[16px] text-xs font-black transition-all ${viewMode === 'all'
                         ? "bg-white text-slate-900 shadow-sm"
                         : "text-slate-500 hover:text-slate-700"
-                    }`}
-                  >
-                    <Globe className="h-4 w-4 mr-1.5 text-black" /> Explore
-                  </button>
+                        }`}
+                    >
+                      <Globe className="h-4 w-4 mr-1.5 text-black" /> Explore
+                    </button>
+                    <button
+                      onClick={() => setViewMode('calendar')}
+                      className={`flex items-center justify-center px-4 py-2.5 rounded-[16px] text-xs font-black transition-all ${viewMode === 'calendar'
+                        ? "bg-white text-slate-900 shadow-sm"
+                        : "text-slate-500 hover:text-slate-700"
+                        }`}
+                    >
+                      <LucideCalendar className="h-4 w-4 mr-1.5 text-black" /> Calendar
+                    </button>
                   </div>
                 </div>
               </div>
@@ -640,7 +690,7 @@ export function DashboardPage({
                       Market Context
                     </p>
                     <p className="mt-2 text-sm leading-6 text-slate-600">
-                      {viewMode === 'recommended' 
+                      {viewMode === 'recommended'
                         ? "The full-width layout keeps your strongest roles, breakdowns, and call-to-action buttons visible in one scan."
                         : "Showing all available opportunities. Match scores are still calculated based on your profile to help you navigate."
                       }
@@ -658,145 +708,165 @@ export function DashboardPage({
               </Card>
 
               <div className="grid gap-4 grid-cols-1 max-w-[840px]">
-                {recommended.map((opportunity, index) => {
-                  const matchingSkillCount = opportunity.skills.filter(
-                    (skill) =>
-                      preferredSkills.some(
-                        (preferredSkill) =>
-                          preferredSkill.toLowerCase() === skill.toLowerCase(),
-                      ),
-                  ).length;
-                  return (
-                    <Card
-                      className="rounded-[22px] border-slate-200/90 bg-[linear-gradient(180deg,_#ffffff_0%,_#fbfdff_100%)] p-0 shadow-[0_24px_80px_-50px_rgba(15,23,42,0.26)] transition-all duration-300 hover:-translate-y-1 hover:border-cyan-200 hover:shadow-[0_28px_90px_-52px_rgba(14,165,233,0.38)]"
-                      key={opportunity.id}
-                    >
-                      <article className="flex flex-col gap-3 p-4">
-                        {/* Header Row: 2-Column Layout */}
-                        <div className="flex flex-col lg:flex-row lg:items-start gap-3 xl:gap-6">
-                          {/* 1. Left Column: Main Info & Why This Fits */}
-                          <div className="flex-1 min-w-0 flex flex-col gap-3">
-                            <div>
-                              {/* Title Top Left */}
-                              <div className="flex items-start gap-3">
-                                <h2 className="text-[21px] leading-tight font-black tracking-[-0.04em] text-slate-950 line-clamp-2" title={opportunity.title}>
-                                  {opportunity.title}
-                                </h2>
-                                <div className="shrink-0 mt-0.5">
-                                  <Badge>{opportunity.type}</Badge>
-                                </div>
-                              </div>
-                              
-                              {/* Location Row directly below Title */}
-                              <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-[10px] bg-sky-50 px-2.5 py-1.5 text-[11.5px] font-bold text-sky-900 border border-sky-100/60 shadow-sm">
-                                <div className="flex items-center gap-1.5">
-                                  <MapPin className="h-3.5 w-3.5 text-black" />
-                                  <span>{opportunity.location}</span>
-                                </div>
-                                <span className="text-sky-300/80 mx-0.5">•</span>
-                                <div className="flex items-center gap-1.5">
-                                  <Building2 className="h-3.5 w-3.5 text-black" />
-                                  <span>{opportunity.mode}</span>
-                                </div>
-                                <span className="text-sky-300/80 mx-0.5">•</span>
-                                <div className="flex items-center gap-1.5 text-rose-700">
-                                  <Clock className="h-3.5 w-3.5 text-black" />
-                                  <span>Deadline {opportunity.deadline}</span>
-                                </div>
-                              </div>
-                            </div>
-                            
-                            {/* Why This Fits specifically placed below the title context */}
-                            <div className="rounded-[14px] border border-slate-200 bg-white p-2.5 shadow-sm inline-block self-start">
-                              <div className="flex items-center gap-1.5 mb-1.5 w-full">
-                                <Sparkles className="h-3.5 w-3.5 text-black" />
-                                <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
-                                  Why This Fits
-                                </p>
-                              </div>
-                              <div className="flex flex-wrap gap-1.5">
-                                {getReasons(opportunity).map((reason) => (
-                                  <div
-                                    className="flex items-center gap-1.5 rounded-[10px] bg-slate-50 px-2.5 py-1 transition-colors hover:bg-cyan-50/60 border border-slate-100"
-                                    key={reason}
-                                  >
-                                    <span className="flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded-full bg-cyan-100 text-cyan-700">
-                                      <Check className="h-2.5 w-2.5 text-black" strokeWidth={3} />
-                                    </span>
-                                    <span className="text-[11.5px] font-medium leading-tight text-slate-700">{reason}</span>
+                {viewMode !== 'calendar' ? (
+                  recommended.map((opportunity, index) => {
+                    const matchingSkillCount = opportunity.skills.filter(
+                      (skill) =>
+                        preferredSkills.some(
+                          (preferredSkill) =>
+                            preferredSkill.toLowerCase() === skill.toLowerCase(),
+                        ),
+                    ).length;
+                    return (
+                      <Card
+                        className="rounded-[22px] border-slate-200/90 bg-[linear-gradient(180deg,_#ffffff_0%,_#fbfdff_100%)] p-0 shadow-[0_24px_80px_-50px_rgba(15,23,42,0.26)] transition-all duration-300 hover:-translate-y-1 hover:border-cyan-200 hover:shadow-[0_28px_90px_-52px_rgba(14,165,233,0.38)]"
+                        key={opportunity.id}
+                      >
+                        <article className="flex flex-col gap-3 p-4">
+                          {/* Header Row: 2-Column Layout */}
+                          <div className="flex flex-col lg:flex-row lg:items-start gap-3 xl:gap-6">
+                            {/* 1. Left Column: Main Info & Why This Fits */}
+                            <div className="flex-1 min-w-0 flex flex-col gap-3">
+                              <div>
+                                {/* Title Top Left */}
+                                <div className="flex flex-col gap-0.5">
+                                  <div className="flex items-center gap-2">
+                                    <h2 className="text-[21px] leading-tight font-black tracking-[-0.04em] text-slate-950 line-clamp-2" title={opportunity.title}>
+                                      {opportunity.title}
+                                    </h2>
+                                    <div className="shrink-0">
+                                      <Badge>{opportunity.type}</Badge>
+                                    </div>
                                   </div>
+                                  {opportunity.company && (
+                                    <p className="text-sm font-bold text-cyan-700 tracking-tight">
+                                      at {opportunity.company}
+                                    </p>
+                                  )}
+                                </div>
+
+                                {/* Location Row directly below Title */}
+                                <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-[10px] bg-sky-50 px-2.5 py-1.5 text-[11.5px] font-bold text-sky-900 border border-sky-100/60 shadow-sm">
+                                  <div className="flex items-center gap-1.5">
+                                    <MapPin className="h-3.5 w-3.5 text-black" />
+                                    <span>{opportunity.location}</span>
+                                  </div>
+                                  <span className="text-sky-300/80 mx-0.5">•</span>
+                                  <div className="flex items-center gap-1.5">
+                                    <Building2 className="h-3.5 w-3.5 text-black" />
+                                    <span>{opportunity.mode}</span>
+                                  </div>
+                                  <span className="text-sky-300/80 mx-0.5">•</span>
+                                  <div className="flex items-center gap-1.5 text-rose-700">
+                                    <Clock className="h-3.5 w-3.5 text-black" />
+                                    <span>Deadline {opportunity.deadline}</span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Why This Fits specifically placed below the title context */}
+                              {viewMode === 'recommended' && (
+                                <div className="rounded-[14px] border border-slate-200 bg-white p-2.5 shadow-sm inline-block self-start">
+                                  <div className="flex items-center gap-1.5 mb-1.5 w-full">
+                                    <Sparkles className="h-3.5 w-3.5 text-black" />
+                                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
+                                      Why This Fits
+                                    </p>
+                                  </div>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {getReasons(opportunity).map((reason) => (
+                                      <div
+                                        className="flex items-center gap-1.5 rounded-[10px] bg-slate-50 px-2.5 py-1 transition-colors hover:bg-cyan-50/60 border border-slate-100"
+                                        key={reason}
+                                      >
+                                        <span className="flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded-full bg-cyan-100 text-cyan-700">
+                                          <Check className="h-2.5 w-2.5 text-black" strokeWidth={3} />
+                                        </span>
+                                        <span className="text-[11.5px] font-medium leading-tight text-slate-700">{reason}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {viewMode === 'all' && (
+                                <div className="rounded-[14px] border border-slate-200 bg-slate-50/50 p-2.5 shadow-sm w-full grid grid-cols-2 gap-3">
+                                  <div>
+                                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500 mb-1">Reward</p>
+                                    <p className="text-[12px] font-bold text-slate-800">{opportunity.reward}</p>
+                                  </div>
+                                  <div>
+                                    <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500 mb-1">Source</p>
+                                    <p className="text-[12px] font-bold text-slate-800 capitalize">{opportunity.source || 'Direct'}</p>
+                                  </div>
+                                </div>
+                              )}
+
+                              {/* Skills Section */}
+                              <div className="flex flex-wrap gap-1.5 mt-1">
+                                <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400 w-full mb-1">Required Skills</p>
+                                {opportunity.skills.map((skill) => (
+                                  <SkillChip
+                                    active={preferredSkills.some(
+                                      (preferredSkill) =>
+                                        preferredSkill.toLowerCase() ===
+                                        skill.toLowerCase(),
+                                    )}
+                                    key={skill}
+                                    skill={skill}
+                                  />
                                 ))}
                               </div>
                             </div>
 
-                            {/* Skills at Bottom of Left Column */}
-                            <div className="flex flex-wrap gap-1.5 mt-1">
-                              {opportunity.skills.map((skill) => (
-                                <SkillChip
-                                  active={preferredSkills.some(
-                                    (preferredSkill) =>
-                                      preferredSkill.toLowerCase() ===
-                                      skill.toLowerCase(),
-                                  )}
-                                  key={skill}
-                                  skill={skill}
-                                />
-                              ))}
+                            {/* 2. Right Column: Action, Scores, & Badges physically locked to right bounds */}
+                            <div className="lg:w-44 shrink-0 flex flex-col gap-2.5 lg:self-stretch">
+                              <div className="flex-1"></div>
+
+                              {/* AI & Match Scores */}
+                              {viewMode === 'recommended' && (
+                                <div className="flex items-center justify-center gap-4 mb-2">
+                                  <ScoreRing
+                                    score={opportunity.matchPercentage ?? 0}
+                                    label="AI"
+                                    color="cyan"
+                                  />
+                                  <ScoreRing
+                                    score={Math.round(opportunity.match)}
+                                    label="Match"
+                                    color="blue"
+                                  />
+                                </div>
+                              )}
+
+                              {/* Apply Button */}
+                              <a
+                                className="inline-flex h-10 w-full items-center justify-center rounded-[14px] bg-[linear-gradient(135deg,_#06b6d4_0%,_#0ea5e9_100%)] px-3 text-[12.5px] font-black text-white shadow-md shadow-cyan-500/20 transition-all hover:bg-cyan-400 hover:shadow-lg hover:-translate-y-0.5 active:scale-95"
+                                href={opportunity.link}
+                                rel="noreferrer"
+                                target="_blank"
+                              >
+                                Apply Now →
+                              </a>
                             </div>
                           </div>
 
-                          {/* 2. Right Column: Action, Scores, & Badges physically locked to right bounds */}
-                          <div className="lg:w-44 shrink-0 flex flex-col gap-2.5 lg:self-stretch">
-                            <div className="flex-1"></div>
-                            
-                            {/* Apply Button */}
-                            <a
-                              className="inline-flex h-10 w-full items-center justify-center rounded-[14px] bg-[linear-gradient(135deg,_#06b6d4_0%,_#0ea5e9_100%)] px-3 text-[12.5px] font-black text-white shadow-md shadow-cyan-500/20 transition-all hover:bg-cyan-400 hover:shadow-lg hover:-translate-y-0.5 active:scale-95"
-                              href={opportunity.link}
-                              rel="noreferrer"
-                              target="_blank"
-                            >
-                              Apply Now →
-                            </a>
-
-
-                          </div>
-                        </div>
-
-                        {/* Action Row Handled in Header */}
-                      </article>
-                    </Card>
-                  );
-                })}
+                          {/* Action Row Handled in Header */}
+                        </article>
+                      </Card>
+                    );
+                  })
+                ) : (
+                  <CalendarView
+                    opportunities={recommended.map(o => ({
+                      ...o,
+                      deadline: o.rawDeadline
+                    })) as any}
+                  />
+                )}
               </div>
 
-              {/* Pagination Controls */}
-              {viewMode === 'all' && (
-                <div className="mt-10 flex items-center justify-between border-t border-slate-200 pt-8">
-                  <button
-                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                    disabled={currentPage === 1 || isLoading}
-                    className="group flex items-center gap-2 px-6 py-3 rounded-2xl border border-slate-200 bg-white text-sm font-black text-slate-700 transition-all hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-md active:scale-95"
-                  >
-                    <span className="transition-transform group-hover:-translate-x-1">←</span>
-                    Previous 10
-                  </button>
-                  
-                  <div className="text-center">
-                    <p className="text-xs font-black uppercase tracking-widest text-slate-400">Page</p>
-                    <p className="text-lg font-black text-slate-950">{currentPage}</p>
-                  </div>
 
-                  <button
-                    onClick={() => setCurrentPage(prev => prev + 1)}
-                    disabled={!hasMore || isLoading}
-                    className="group flex items-center gap-2 px-6 py-3 rounded-2xl bg-slate-900 text-sm font-black text-white transition-all hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-lg active:scale-95 shadow-md shadow-slate-200"
-                  >
-                    Next 10
-                    <span className="transition-transform group-hover:translate-x-1">→</span>
-                  </button>
-                </div>
-              )}
             </div>
           </section>
         </section>
@@ -861,6 +931,55 @@ function MetricBar({
           style={{ width }}
         />
       </div>
+    </div>
+  );
+}
+
+function ScoreRing({ score, label, color }: { score: number, label: string, color: 'cyan' | 'blue' }) {
+  const radius = 24;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (score / 100) * circumference;
+
+  const colors = {
+    cyan: "stroke-cyan-500",
+    blue: "stroke-blue-600"
+  };
+
+  return (
+    <div className="flex flex-col items-center justify-center w-[64px] transition-transform hover:scale-110">
+      <div className="relative w-[52px] h-[52px]">
+        <svg className="w-full h-full -rotate-90 drop-shadow-sm">
+          <circle
+            cx="26"
+            cy="26"
+            r={radius}
+            fill="transparent"
+            stroke="currentColor"
+            strokeWidth="5"
+            className="text-slate-100"
+          />
+          <circle
+            cx="26"
+            cy="26"
+            r={radius}
+            fill="transparent"
+            stroke="currentColor"
+            strokeWidth="5"
+            strokeDasharray={circumference}
+            style={{ strokeDashoffset }}
+            strokeLinecap="round"
+            className={`${colors[color]} transition-all duration-1000 ease-out`}
+          />
+        </svg>
+        <div className="absolute inset-0 flex items-center justify-center">
+          <span className="text-[13px] font-black text-slate-950 tracking-tighter">
+            {score}%
+          </span>
+        </div>
+      </div>
+      <p className="mt-1 text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">
+        {label}
+      </p>
     </div>
   );
 }

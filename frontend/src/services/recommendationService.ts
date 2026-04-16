@@ -22,11 +22,9 @@ export async function fetchRecommendations(
   return response.json();
 }
 export async function fetchAllOpportunities(
-  token: string,
-  page: number = 1,
-  limit: number = 10
+  token: string
 ): Promise<RecommendationResponse> {
-  const response = await fetch(`${API_BASE_URL}/opportunities?page=${page}&limit=${limit}`, {
+  const response = await fetch(`${API_BASE_URL}/opportunities`, {
     method: "GET",
     headers: {
       "Content-Type": "application/json",
