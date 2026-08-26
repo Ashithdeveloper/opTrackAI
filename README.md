@@ -1,10 +1,6 @@
 # ⚡ OpTrack AI — Personalized Opportunity Intelligence Engine
 
 <p align="center">
-  <img src="frontend/src/assets/hero.png" alt="OpTrack AI Hero" width="85%" style="border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.15);" />
-</p>
-
-<p align="center">
   <strong>An intelligent recommendation and discovery engine that scrapes, analyzes, and matches hackathons, internships, and tech jobs tailored precisely to your skills, preferences, and career trajectory.</strong>
 </p>
 
@@ -23,10 +19,10 @@
 
 ## 📖 Table of Contents
 
-- [Overview](#-overview)
-- [Key Features](#-key-features)
 - [Visual Showcase & Screenshots](#-visual-showcase--screenshots)
 - [System Architecture](#-system-architecture)
+- [Overview](#-overview)
+- [Key Features](#-key-features)
 - [Tech Stack](#-tech-stack)
 - [Project Directory Structure](#-project-directory-structure)
 - [Getting Started](#-getting-started)
@@ -39,26 +35,6 @@
 - [Scrapers & Automation](#-scrapers--automation)
 - [Contributing](#-contributing)
 - [License](#-license)
-
----
-
-## 🌟 Overview
-
-Finding high-yield internships, hackathons, and job opportunities is often fragmented across multiple platforms with overwhelming noise. **OpTrack AI** bridges this gap by aggregating live opportunities from leading platforms (Unstop, Internshala, LinkedIn, Naukri) and running them through a personalized intelligence pipeline.
-
-Users customize their **Preference Studio** (academic target, desired rewards, commitment level, location, and technical skill graph). The engine scores every opportunity in real time and presents clear **AI-driven compatibility explanations** alongside an interactive **AI Career Advisor**.
-
----
-
-## ✨ Key Features
-
-- **🎯 Personalized Fit Scoring**: Weighted matching engine evaluating skill overlap, work modes (Remote/Hybrid/Onsite), opportunity types, and commitment timelines.
-- **💡 "Why This Fits" Intelligence**: Contextual reasoning on why each opportunity matches your current skill rotation and career target.
-- **🤖 OpTrack Advisor (AI Chatbot)**: Integrated assistant to ask queries, get insights on dashboard opportunities, and receive application advice.
-- **🎛️ Dynamic Preference Studio**: Comprehensive onboarding workflow covering academic background, career rewards, logistics, and categorized skill tags.
-- **🕷️ Multi-Platform Scrapers**: Automated scrapers (built on Playwright & Axios) that ingest opportunities from Unstop, Internshala, LinkedIn, and Naukri on cron schedules.
-- **📊 Command Center Dashboard**: Full-screen overview displaying top matches, profile signals, skill distribution radar, and quick filters.
-- **📅 Opportunity Calendar**: Track approaching application deadlines to ensure you never miss an application window.
 
 ---
 
@@ -135,6 +111,26 @@ flowchart TD
         Store <-->|HTTP / REST| API
     end
 ```
+
+---
+
+## 🌟 Overview
+
+Finding high-yield internships, hackathons, and job opportunities is often fragmented across multiple platforms with overwhelming noise. **OpTrack AI** bridges this gap by aggregating live opportunities from leading platforms (Unstop, Internshala, LinkedIn, Naukri) and running them through a personalized intelligence pipeline.
+
+Users customize their **Preference Studio** (academic target, desired rewards, commitment level, location, and technical skill graph). The engine scores every opportunity in real time and presents clear **AI-driven compatibility explanations** alongside an interactive **AI Career Advisor**.
+
+---
+
+## ✨ Key Features
+
+- **🎯 Personalized Fit Scoring**: Weighted matching engine evaluating skill overlap, work modes (Remote/Hybrid/Onsite), opportunity types, and commitment timelines.
+- **💡 "Why This Fits" Intelligence**: Contextual reasoning on why each opportunity matches your current skill rotation and career target.
+- **🤖 OpTrack Advisor (AI Chatbot)**: Integrated assistant to ask queries, get insights on dashboard opportunities, and receive application advice.
+- **🎛️ Dynamic Preference Studio**: Comprehensive onboarding workflow covering academic background, career rewards, logistics, and categorized skill tags.
+- **🕷️ Multi-Platform Scrapers**: Automated scrapers (built on Playwright & Axios) that ingest opportunities from Unstop, Internshala, LinkedIn, and Naukri on cron schedules.
+- **📊 Command Center Dashboard**: Full-screen overview displaying top matches, profile signals, skill distribution radar, and quick filters.
+- **📅 Opportunity Calendar**: Track approaching application deadlines to ensure you never miss an application window.
 
 ---
 
